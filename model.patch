@@ -1,253 +1,330 @@
-diff --git a/frontend/database/mapRepository.ts b/frontend/database/mapRepository.ts
-index 423fcd9..3ddfeaf 100644
---- a/frontend/database/mapRepository.ts
-+++ b/frontend/database/mapRepository.ts
-@@ -1,105 +1,52 @@
+diff --git a/frontend/database/waypointRepository.ts b/frontend/database/waypointRepository.ts
+index 398fff6..ebb54cf 100644
+--- a/frontend/database/waypointRepository.ts
++++ b/frontend/database/waypointRepository.ts
+@@ -1,50 +1,30 @@
 -import { getDatabase } from './db';
 +import { getStorageData, setStorageData, STORAGE } from './db';
- import { MapItem } from '../types';
+ import { Waypoint } from '../types';
  
- export const getAllMaps = async (): Promise<MapItem[]> => {
+ export const getWaypointsByMapId = async (mapId: string): Promise<Waypoint[]> => {
 -  const db = getDatabase();
 -  const result = await db.getAllAsync<any>(
--    'SELECT * FROM maps ORDER BY last_opened DESC, date_added DESC'
+-    'SELECT * FROM waypoints WHERE map_id = ? ORDER BY timestamp DESC',
+-    [mapId]
 -  );
 -  
 -  return result.map(row => ({
 -    id: row.id,
+-    mapId: row.map_id,
 -    name: row.name,
--    filePath: row.file_path,
--    thumbnailPath: row.thumbnail_path,
--    coordinateSystem: row.coordinate_system,
--    bounds: {
--      north: row.bounds_north,
--      south: row.bounds_south,
--      east: row.bounds_east,
--      west: row.bounds_west,
--    },
--    center: {
--      lat: row.center_lat,
--      lon: row.center_lon,
--    },
--    fileSize: row.file_size,
--    dateAdded: row.date_added,
--    lastOpened: row.last_opened,
+-    description: row.description,
+-    latitude: row.latitude,
+-    longitude: row.longitude,
+-    altitude: row.altitude,
+-    iconType: row.icon_type,
+-    timestamp: row.timestamp,
 -  }));
-+  const maps = await getStorageData(STORAGE.MAPS);
-+  // Sort by last opened, then date added
-+  return maps.sort((a: MapItem, b: MapItem) => {
-+    if (a.lastOpened && b.lastOpened) {
-+      return b.lastOpened - a.lastOpened;
-+    }
-+    if (a.lastOpened) return -1;
-+    if (b.lastOpened) return 1;
-+    return b.dateAdded - a.dateAdded;
-+  });
++  const waypoints = await getStorageData(STORAGE.WAYPOINTS);
++  return waypoints
++    .filter((wp: Waypoint) => wp.mapId === mapId)
++    .sort((a: Waypoint, b: Waypoint) => b.timestamp - a.timestamp);
  };
  
- export const getMapById = async (id: string): Promise<MapItem | null> => {
+ export const addWaypoint = async (waypoint: Omit<Waypoint, 'id'>): Promise<string> => {
 -  const db = getDatabase();
--  const result = await db.getFirstAsync<any>(
--    'SELECT * FROM maps WHERE id = ?',
--    [id]
--  );
--  
--  if (!result) return null;
--  
--  return {
--    id: result.id,
--    name: result.name,
--    filePath: result.file_path,
--    thumbnailPath: result.thumbnail_path,
--    coordinateSystem: result.coordinate_system,
--    bounds: {
--      north: result.bounds_north,
--      south: result.bounds_south,
--      east: result.bounds_east,
--      west: result.bounds_west,
--    },
--    center: {
--      lat: result.center_lat,
--      lon: result.center_lon,
--    },
--    fileSize: result.file_size,
--    dateAdded: result.date_added,
--    lastOpened: result.last_opened,
--  };
-+  const maps = await getStorageData(STORAGE.MAPS);
-+  const map = maps.find((m: MapItem) => m.id === id);
-+  return map || null;
- };
- 
- export const addMap = async (map: Omit<MapItem, 'id'>): Promise<string> => {
--  const db = getDatabase();
-+  const maps = await getStorageData(STORAGE.MAPS);
-   const id = `map_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
++  const waypoints = await getStorageData(STORAGE.WAYPOINTS);
+   const id = `wp_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
    
 -  await db.runAsync(
--    `INSERT INTO maps (id, name, file_path, thumbnail_path, coordinate_system, 
--     bounds_north, bounds_south, bounds_east, bounds_west, center_lat, center_lon, 
--     file_size, date_added, last_opened) 
--     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+-    `INSERT INTO waypoints (id, map_id, name, description, latitude, longitude, 
+-     altitude, icon_type, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 -    [
 -      id,
--      map.name,
--      map.filePath,
--      map.thumbnailPath || null,
--      map.coordinateSystem,
--      map.bounds.north,
--      map.bounds.south,
--      map.bounds.east,
--      map.bounds.west,
--      map.center.lat,
--      map.center.lon,
--      map.fileSize,
--      map.dateAdded,
--      map.lastOpened || null,
+-      waypoint.mapId,
+-      waypoint.name,
+-      waypoint.description || null,
+-      waypoint.latitude,
+-      waypoint.longitude,
+-      waypoint.altitude || null,
+-      waypoint.iconType,
+-      waypoint.timestamp,
 -    ]
 -  );
-+  const newMap: MapItem = {
++  const newWaypoint: Waypoint = {
 +    id,
-+    ...map,
++    ...waypoint,
 +  };
 +  
-+  maps.push(newMap);
-+  await setStorageData(STORAGE.MAPS, maps);
++  waypoints.push(newWaypoint);
++  await setStorageData(STORAGE.WAYPOINTS, waypoints);
    
    return id;
  };
  
- export const updateMapLastOpened = async (id: string): Promise<void> => {
+ export const deleteWaypoint = async (id: string): Promise<void> => {
 -  const db = getDatabase();
--  const now = Date.now();
--  await db.runAsync(
--    'UPDATE maps SET last_opened = ? WHERE id = ?',
--    [now, id]
--  );
-+  const maps = await getStorageData(STORAGE.MAPS);
-+  const mapIndex = maps.findIndex((m: MapItem) => m.id === id);
-+  
-+  if (mapIndex !== -1) {
-+    maps[mapIndex].lastOpened = Date.now();
-+    await setStorageData(STORAGE.MAPS, maps);
-+  }
- };
- 
- export const deleteMap = async (id: string): Promise<void> => {
--  const db = getDatabase();
--  await db.runAsync('DELETE FROM maps WHERE id = ?', [id]);
-+  const maps = await getStorageData(STORAGE.MAPS);
-+  const filteredMaps = maps.filter((m: MapItem) => m.id !== id);
-+  await setStorageData(STORAGE.MAPS, filteredMaps);
+-  await db.runAsync('DELETE FROM waypoints WHERE id = ?', [id]);
++  const waypoints = await getStorageData(STORAGE.WAYPOINTS);
++  const filteredWaypoints = waypoints.filter((wp: Waypoint) => wp.id !== id);
++  await setStorageData(STORAGE.WAYPOINTS, filteredWaypoints);
  };
 \ No newline at end of file
 diff --git a/model.patch b/model.patch
-index 8e0c2c6..b369d18 100644
+index ce103af..e69de29 100644
 --- a/model.patch
 +++ b/model.patch
-@@ -1,105 +0,0 @@
--diff --git a/frontend/database/db.ts b/frontend/database/db.ts
--index 3d8603a..3b715e9 100644
----- a/frontend/database/db.ts
--+++ b/frontend/database/db.ts
--@@ -1,58 +1,53 @@
---import * as SQLite from 'expo-sqlite';
--+import { Platform } from 'react-native';
--+import AsyncStorage from '@react-native-async-storage/async-storage';
+@@ -1,253 +0,0 @@
+-diff --git a/frontend/database/mapRepository.ts b/frontend/database/mapRepository.ts
+-index 423fcd9..3ddfeaf 100644
+---- a/frontend/database/mapRepository.ts
+-+++ b/frontend/database/mapRepository.ts
+-@@ -1,105 +1,52 @@
+--import { getDatabase } from './db';
+-+import { getStorageData, setStorageData, STORAGE } from './db';
+- import { MapItem } from '../types';
 - 
---let db: SQLite.SQLiteDatabase | null = null;
--+// For web MVP, use AsyncStorage. For native, this will be upgraded to SQLite
--+const STORAGE_KEYS = {
--+  MAPS: '@tomap:maps',
--+  WAYPOINTS: '@tomap:waypoints',
--+};
-- 
-- export const initDatabase = async () => {
--   try {
---    db = await SQLite.openDatabaseAsync('tomap.db');
--+    console.log(`Initializing database for ${Platform.OS}...`);
--+    
--+    // For web, just ensure AsyncStorage is working
--+    // For native apps, SQLite would be initialized here
--+    const maps = await AsyncStorage.getItem(STORAGE_KEYS.MAPS);
--+    if (!maps) {
--+      await AsyncStorage.setItem(STORAGE_KEYS.MAPS, JSON.stringify([]));
+- export const getAllMaps = async (): Promise<MapItem[]> => {
+--  const db = getDatabase();
+--  const result = await db.getAllAsync<any>(
+--    'SELECT * FROM maps ORDER BY last_opened DESC, date_added DESC'
+--  );
+--  
+--  return result.map(row => ({
+--    id: row.id,
+--    name: row.name,
+--    filePath: row.file_path,
+--    thumbnailPath: row.thumbnail_path,
+--    coordinateSystem: row.coordinate_system,
+--    bounds: {
+--      north: row.bounds_north,
+--      south: row.bounds_south,
+--      east: row.bounds_east,
+--      west: row.bounds_west,
+--    },
+--    center: {
+--      lat: row.center_lat,
+--      lon: row.center_lon,
+--    },
+--    fileSize: row.file_size,
+--    dateAdded: row.date_added,
+--    lastOpened: row.last_opened,
+--  }));
+-+  const maps = await getStorageData(STORAGE.MAPS);
+-+  // Sort by last opened, then date added
+-+  return maps.sort((a: MapItem, b: MapItem) => {
+-+    if (a.lastOpened && b.lastOpened) {
+-+      return b.lastOpened - a.lastOpened;
 -+    }
--+    
--+    const waypoints = await AsyncStorage.getItem(STORAGE_KEYS.WAYPOINTS);
--+    if (!waypoints) {
--+      await AsyncStorage.setItem(STORAGE_KEYS.WAYPOINTS, JSON.stringify([]));
--+    }
--     
---    // Create maps table
---    await db.execAsync(`
---      CREATE TABLE IF NOT EXISTS maps (
---        id TEXT PRIMARY KEY,
---        name TEXT NOT NULL,
---        file_path TEXT NOT NULL,
---        thumbnail_path TEXT,
---        coordinate_system TEXT DEFAULT 'EPSG:4326',
---        bounds_north REAL,
---        bounds_south REAL,
---        bounds_east REAL,
---        bounds_west REAL,
---        center_lat REAL,
---        center_lon REAL,
---        file_size INTEGER,
---        date_added INTEGER NOT NULL,
---        last_opened INTEGER
---      );
---    `);
---
---    // Create waypoints table
---    await db.execAsync(`
---      CREATE TABLE IF NOT EXISTS waypoints (
---        id TEXT PRIMARY KEY,
---        map_id TEXT NOT NULL,
---        name TEXT NOT NULL,
---        description TEXT,
---        latitude REAL NOT NULL,
---        longitude REAL NOT NULL,
---        altitude REAL,
---        icon_type TEXT DEFAULT 'pin',
---        timestamp INTEGER NOT NULL,
---        FOREIGN KEY (map_id) REFERENCES maps(id) ON DELETE CASCADE
---      );
---    `);
---
--     console.log('Database initialized successfully');
---    return db;
--   } catch (error) {
--     console.error('Error initializing database:', error);
--     throw error;
--   }
+-+    if (a.lastOpened) return -1;
+-+    if (b.lastOpened) return 1;
+-+    return b.dateAdded - a.dateAdded;
+-+  });
 - };
 - 
---export const getDatabase = (): SQLite.SQLiteDatabase => {
---  if (!db) {
---    throw new Error('Database not initialized. Call initDatabase first.');
--+// Helper functions for AsyncStorage-based database
--+export const getStorageData = async (key: string) => {
--+  try {
--+    const data = await AsyncStorage.getItem(key);
--+    return data ? JSON.parse(data) : [];
--+  } catch (error) {
--+    console.error(`Error getting ${key}:`, error);
--+    return [];
--   }
---  return db;
---};
--\ No newline at end of file
--+};
--+
--+export const setStorageData = async (key: string, data: any) => {
--+  try {
--+    await AsyncStorage.setItem(key, JSON.stringify(data));
--+  } catch (error) {
--+    console.error(`Error setting ${key}:`, error);
--+    throw error;
+- export const getMapById = async (id: string): Promise<MapItem | null> => {
+--  const db = getDatabase();
+--  const result = await db.getFirstAsync<any>(
+--    'SELECT * FROM maps WHERE id = ?',
+--    [id]
+--  );
+--  
+--  if (!result) return null;
+--  
+--  return {
+--    id: result.id,
+--    name: result.name,
+--    filePath: result.file_path,
+--    thumbnailPath: result.thumbnail_path,
+--    coordinateSystem: result.coordinate_system,
+--    bounds: {
+--      north: result.bounds_north,
+--      south: result.bounds_south,
+--      east: result.bounds_east,
+--      west: result.bounds_west,
+--    },
+--    center: {
+--      lat: result.center_lat,
+--      lon: result.center_lon,
+--    },
+--    fileSize: result.file_size,
+--    dateAdded: result.date_added,
+--    lastOpened: result.last_opened,
+--  };
+-+  const maps = await getStorageData(STORAGE.MAPS);
+-+  const map = maps.find((m: MapItem) => m.id === id);
+-+  return map || null;
+- };
+- 
+- export const addMap = async (map: Omit<MapItem, 'id'>): Promise<string> => {
+--  const db = getDatabase();
+-+  const maps = await getStorageData(STORAGE.MAPS);
+-   const id = `map_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+-   
+--  await db.runAsync(
+--    `INSERT INTO maps (id, name, file_path, thumbnail_path, coordinate_system, 
+--     bounds_north, bounds_south, bounds_east, bounds_west, center_lat, center_lon, 
+--     file_size, date_added, last_opened) 
+--     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+--    [
+--      id,
+--      map.name,
+--      map.filePath,
+--      map.thumbnailPath || null,
+--      map.coordinateSystem,
+--      map.bounds.north,
+--      map.bounds.south,
+--      map.bounds.east,
+--      map.bounds.west,
+--      map.center.lat,
+--      map.center.lon,
+--      map.fileSize,
+--      map.dateAdded,
+--      map.lastOpened || null,
+--    ]
+--  );
+-+  const newMap: MapItem = {
+-+    id,
+-+    ...map,
+-+  };
+-+  
+-+  maps.push(newMap);
+-+  await setStorageData(STORAGE.MAPS, maps);
+-   
+-   return id;
+- };
+- 
+- export const updateMapLastOpened = async (id: string): Promise<void> => {
+--  const db = getDatabase();
+--  const now = Date.now();
+--  await db.runAsync(
+--    'UPDATE maps SET last_opened = ? WHERE id = ?',
+--    [now, id]
+--  );
+-+  const maps = await getStorageData(STORAGE.MAPS);
+-+  const mapIndex = maps.findIndex((m: MapItem) => m.id === id);
+-+  
+-+  if (mapIndex !== -1) {
+-+    maps[mapIndex].lastOpened = Date.now();
+-+    await setStorageData(STORAGE.MAPS, maps);
 -+  }
--+};
--+
--+export const STORAGE = STORAGE_KEYS;
+- };
+- 
+- export const deleteMap = async (id: string): Promise<void> => {
+--  const db = getDatabase();
+--  await db.runAsync('DELETE FROM maps WHERE id = ?', [id]);
+-+  const maps = await getStorageData(STORAGE.MAPS);
+-+  const filteredMaps = maps.filter((m: MapItem) => m.id !== id);
+-+  await setStorageData(STORAGE.MAPS, filteredMaps);
+- };
 -\ No newline at end of file
+-diff --git a/model.patch b/model.patch
+-index 8e0c2c6..b369d18 100644
+---- a/model.patch
+-+++ b/model.patch
+-@@ -1,105 +0,0 @@
+--diff --git a/frontend/database/db.ts b/frontend/database/db.ts
+--index 3d8603a..3b715e9 100644
+----- a/frontend/database/db.ts
+--+++ b/frontend/database/db.ts
+--@@ -1,58 +1,53 @@
+---import * as SQLite from 'expo-sqlite';
+--+import { Platform } from 'react-native';
+--+import AsyncStorage from '@react-native-async-storage/async-storage';
+-- 
+---let db: SQLite.SQLiteDatabase | null = null;
+--+// For web MVP, use AsyncStorage. For native, this will be upgraded to SQLite
+--+const STORAGE_KEYS = {
+--+  MAPS: '@tomap:maps',
+--+  WAYPOINTS: '@tomap:waypoints',
+--+};
+-- 
+-- export const initDatabase = async () => {
+--   try {
+---    db = await SQLite.openDatabaseAsync('tomap.db');
+--+    console.log(`Initializing database for ${Platform.OS}...`);
+--+    
+--+    // For web, just ensure AsyncStorage is working
+--+    // For native apps, SQLite would be initialized here
+--+    const maps = await AsyncStorage.getItem(STORAGE_KEYS.MAPS);
+--+    if (!maps) {
+--+      await AsyncStorage.setItem(STORAGE_KEYS.MAPS, JSON.stringify([]));
+--+    }
+--+    
+--+    const waypoints = await AsyncStorage.getItem(STORAGE_KEYS.WAYPOINTS);
+--+    if (!waypoints) {
+--+      await AsyncStorage.setItem(STORAGE_KEYS.WAYPOINTS, JSON.stringify([]));
+--+    }
+--     
+---    // Create maps table
+---    await db.execAsync(`
+---      CREATE TABLE IF NOT EXISTS maps (
+---        id TEXT PRIMARY KEY,
+---        name TEXT NOT NULL,
+---        file_path TEXT NOT NULL,
+---        thumbnail_path TEXT,
+---        coordinate_system TEXT DEFAULT 'EPSG:4326',
+---        bounds_north REAL,
+---        bounds_south REAL,
+---        bounds_east REAL,
+---        bounds_west REAL,
+---        center_lat REAL,
+---        center_lon REAL,
+---        file_size INTEGER,
+---        date_added INTEGER NOT NULL,
+---        last_opened INTEGER
+---      );
+---    `);
+---
+---    // Create waypoints table
+---    await db.execAsync(`
+---      CREATE TABLE IF NOT EXISTS waypoints (
+---        id TEXT PRIMARY KEY,
+---        map_id TEXT NOT NULL,
+---        name TEXT NOT NULL,
+---        description TEXT,
+---        latitude REAL NOT NULL,
+---        longitude REAL NOT NULL,
+---        altitude REAL,
+---        icon_type TEXT DEFAULT 'pin',
+---        timestamp INTEGER NOT NULL,
+---        FOREIGN KEY (map_id) REFERENCES maps(id) ON DELETE CASCADE
+---      );
+---    `);
+---
+--     console.log('Database initialized successfully');
+---    return db;
+--   } catch (error) {
+--     console.error('Error initializing database:', error);
+--     throw error;
+--   }
+-- };
+-- 
+---export const getDatabase = (): SQLite.SQLiteDatabase => {
+---  if (!db) {
+---    throw new Error('Database not initialized. Call initDatabase first.');
+--+// Helper functions for AsyncStorage-based database
+--+export const getStorageData = async (key: string) => {
+--+  try {
+--+    const data = await AsyncStorage.getItem(key);
+--+    return data ? JSON.parse(data) : [];
+--+  } catch (error) {
+--+    console.error(`Error getting ${key}:`, error);
+--+    return [];
+--   }
+---  return db;
+---};
+--\ No newline at end of file
+--+};
+--+
+--+export const setStorageData = async (key: string, data: any) => {
+--+  try {
+--+    await AsyncStorage.setItem(key, JSON.stringify(data));
+--+  } catch (error) {
+--+    console.error(`Error setting ${key}:`, error);
+--+    throw error;
+--+  }
+--+};
+--+
+--+export const STORAGE = STORAGE_KEYS;
+--\ No newline at end of file
