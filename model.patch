@@ -1,0 +1,105 @@
+diff --git a/frontend/database/db.ts b/frontend/database/db.ts
+index 3d8603a..3b715e9 100644
+--- a/frontend/database/db.ts
++++ b/frontend/database/db.ts
+@@ -1,58 +1,53 @@
+-import * as SQLite from 'expo-sqlite';
++import { Platform } from 'react-native';
++import AsyncStorage from '@react-native-async-storage/async-storage';
+ 
+-let db: SQLite.SQLiteDatabase | null = null;
++// For web MVP, use AsyncStorage. For native, this will be upgraded to SQLite
++const STORAGE_KEYS = {
++  MAPS: '@tomap:maps',
++  WAYPOINTS: '@tomap:waypoints',
++};
+ 
+ export const initDatabase = async () => {
+   try {
+-    db = await SQLite.openDatabaseAsync('tomap.db');
++    console.log(`Initializing database for ${Platform.OS}...`);
++    
++    // For web, just ensure AsyncStorage is working
++    // For native apps, SQLite would be initialized here
++    const maps = await AsyncStorage.getItem(STORAGE_KEYS.MAPS);
++    if (!maps) {
++      await AsyncStorage.setItem(STORAGE_KEYS.MAPS, JSON.stringify([]));
++    }
++    
++    const waypoints = await AsyncStorage.getItem(STORAGE_KEYS.WAYPOINTS);
++    if (!waypoints) {
++      await AsyncStorage.setItem(STORAGE_KEYS.WAYPOINTS, JSON.stringify([]));
++    }
+     
+-    // Create maps table
+-    await db.execAsync(`
+-      CREATE TABLE IF NOT EXISTS maps (
+-        id TEXT PRIMARY KEY,
+-        name TEXT NOT NULL,
+-        file_path TEXT NOT NULL,
+-        thumbnail_path TEXT,
+-        coordinate_system TEXT DEFAULT 'EPSG:4326',
+-        bounds_north REAL,
+-        bounds_south REAL,
+-        bounds_east REAL,
+-        bounds_west REAL,
+-        center_lat REAL,
+-        center_lon REAL,
+-        file_size INTEGER,
+-        date_added INTEGER NOT NULL,
+-        last_opened INTEGER
+-      );
+-    `);
+-
+-    // Create waypoints table
+-    await db.execAsync(`
+-      CREATE TABLE IF NOT EXISTS waypoints (
+-        id TEXT PRIMARY KEY,
+-        map_id TEXT NOT NULL,
+-        name TEXT NOT NULL,
+-        description TEXT,
+-        latitude REAL NOT NULL,
+-        longitude REAL NOT NULL,
+-        altitude REAL,
+-        icon_type TEXT DEFAULT 'pin',
+-        timestamp INTEGER NOT NULL,
+-        FOREIGN KEY (map_id) REFERENCES maps(id) ON DELETE CASCADE
+-      );
+-    `);
+-
+     console.log('Database initialized successfully');
+-    return db;
+   } catch (error) {
+     console.error('Error initializing database:', error);
+     throw error;
+   }
+ };
+ 
+-export const getDatabase = (): SQLite.SQLiteDatabase => {
+-  if (!db) {
+-    throw new Error('Database not initialized. Call initDatabase first.');
++// Helper functions for AsyncStorage-based database
++export const getStorageData = async (key: string) => {
++  try {
++    const data = await AsyncStorage.getItem(key);
++    return data ? JSON.parse(data) : [];
++  } catch (error) {
++    console.error(`Error getting ${key}:`, error);
++    return [];
+   }
+-  return db;
+-};
+\ No newline at end of file
++};
++
++export const setStorageData = async (key: string, data: any) => {
++  try {
++    await AsyncStorage.setItem(key, JSON.stringify(data));
++  } catch (error) {
++    console.error(`Error setting ${key}:`, error);
++    throw error;
++  }
++};
++
++export const STORAGE = STORAGE_KEYS;
+\ No newline at end of file
