@@ -33,6 +33,18 @@
           "resizeMode": "contain",
           "backgroundColor": "#000"
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow toMap to use your location for GPS positioning on maps."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow toMap to access your photos to import map images."
+        }
       ]
     ],
     "experiments": {
